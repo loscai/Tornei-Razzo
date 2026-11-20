@@ -63,6 +63,24 @@ html {
   color-scheme: dark;
 }
 
+/* Sfondo trasparente forzato solo sulla rotta /obs (OBS Browser Source) */
+html:has([data-obs-root]),
+html.obs-mode {
+  color-scheme: normal;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  overflow: hidden !important;
+}
+
+html:has([data-obs-root]) body,
+html.obs-mode body {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  overflow: hidden !important;
+}
+
 body {
   background-color: var(--color-razzo-bg);
   background-image:

@@ -7,10 +7,11 @@ interface MatchSlotProps {
   label: string;
   isAdmin: boolean;
   onClick: () => void;
+  isUpdated?: boolean;
 }
 
 /** Singolo slot partita del tabellone. */
-export default function MatchSlot({ game, label, isAdmin, onClick }: MatchSlotProps) {
+export default function MatchSlot({ game, label, isAdmin, onClick, isUpdated = false }: MatchSlotProps) {
   const { status, score } = game;
   const editable = isAdmin && (status === "playable" || status === "won" || status === "lost");
 
@@ -29,7 +30,9 @@ export default function MatchSlot({ game, label, isAdmin, onClick }: MatchSlotPr
       {...(editable ? { type: "button" as const, onClick } : {})}
       className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left transition-all duration-300 ${
         styles[status]
-      } ${editable ? "cursor-pointer hover:-translate-y-0.5 hover:brightness-125 active:scale-[0.98]" : "cursor-default"}`}
+      } ${editable ? "cursor-pointer hover:-translate-y-0.5 hover:brightness-125 active:scale-[0.98]" : "cursor-default"} ${
+        isUpdated ? "animate-pop-in ring-1 ring-razzo-cyan/60" : ""
+      }`}
       aria-label={editable ? `Modifica ${label}` : undefined}
     >
       {/* Barra laterale colorata */}

@@ -13,6 +13,7 @@ interface HeaderProps {
   saving: boolean;
   onRankChange: (rank: RankId) => void;
   onOpenMates: () => void;
+  onOpenObs: () => void;
   onEditTournament: () => void;
   onAdminClick: () => void;
   onLogout: () => void;
@@ -27,6 +28,7 @@ export default function Header({
   saving,
   onRankChange,
   onOpenMates,
+  onOpenObs,
   onEditTournament,
   onAdminClick,
   onLogout,
@@ -66,6 +68,18 @@ export default function Header({
             <span className="hidden rounded-full border border-razzo-orange/50 bg-razzo-orange/10 px-3 py-1 text-[11px] font-bold tracking-widest text-razzo-orange uppercase sm:inline">
               Modalità Admin
             </span>
+            <button
+              type="button"
+              onClick={onOpenObs}
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-razzo-cyan/50 hover:text-razzo-cyan"
+              title="Configura e copia il link Browser Source per OBS Studio"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2}>
+                <rect x="3" y="4" width="18" height="12" rx="2" />
+                <path d="M8 20h8M12 16v4" strokeLinecap="round" />
+              </svg>
+              <span>OBS</span>
+            </button>
             <button
               onClick={onLogout}
               className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:border-razzo-loss/60 hover:text-razzo-loss"

@@ -10,6 +10,7 @@ import Header from "./Header";
 import LoginModal from "./LoginModal";
 import MatesModal from "./MatesModal";
 import NewTournamentModal from "./NewTournamentModal";
+import ObsModal from "./ObsModal";
 import ScoreModal, { type ScoreTarget } from "./ScoreModal";
 import StatusBanner from "./StatusBanner";
 import TournamentHistory from "./TournamentHistory";
@@ -24,6 +25,7 @@ export default function TournamentApp() {
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [matesOpen, setMatesOpen] = useState(false);
+  const [obsOpen, setObsOpen] = useState(false);
   const [newTournamentOpen, setNewTournamentOpen] = useState(false);
   const [editTournamentOpen, setEditTournamentOpen] = useState(false);
   const [editing, setEditing] = useState<{ stage: StageId; game: number } | null>(null);
@@ -49,6 +51,7 @@ export default function TournamentApp() {
       setEditing(null);
       setNewTournamentOpen(false);
       setEditTournamentOpen(false);
+      setObsOpen(false);
     }
   }, [t.isAdmin]);
 
@@ -98,6 +101,7 @@ export default function TournamentApp() {
         saving={t.saving}
         onRankChange={t.setRank}
         onOpenMates={() => setMatesOpen(true)}
+        onOpenObs={() => setObsOpen(true)}
         onEditTournament={() => setEditTournamentOpen(true)}
         onAdminClick={() => setLoginOpen(true)}
         onLogout={t.logout}
@@ -246,6 +250,8 @@ export default function TournamentApp() {
       />
 
       <MatesModal open={matesOpen} onClose={() => setMatesOpen(false)} matesStats={t.matesStats} />
+
+      <ObsModal open={obsOpen} onClose={() => setObsOpen(false)} />
 
       <TrophyOverlay open={celebrate} onClose={() => setCelebrate(false)} />
     </main>

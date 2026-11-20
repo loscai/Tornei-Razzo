@@ -7,6 +7,7 @@ interface StageCardProps {
   stage: StageView;
   isAdmin: boolean;
   onSlotClick: (gameIndex: number) => void;
+  updatedGames?: ReadonlySet<string>;
 }
 
 const STATUS_UI = {
@@ -17,7 +18,7 @@ const STATUS_UI = {
 } as const;
 
 /** Card di uno stage del tabellone (Bo1 o Bo3). */
-export default function StageCard({ stage, isAdmin, onSlotClick }: StageCardProps) {
+export default function StageCard({ stage, isAdmin, onSlotClick, updatedGames }: StageCardProps) {
   const { def, status, wins, losses, games } = stage;
   const isBo3 = def.format === "bo3";
   const ui = STATUS_UI[status];
@@ -77,6 +78,7 @@ export default function StageCard({ stage, isAdmin, onSlotClick }: StageCardProp
             label={isBo3 ? `Partita ${g.index + 1}` : "Partita secca"}
             isAdmin={isAdmin}
             onClick={() => onSlotClick(g.index)}
+            isUpdated={updatedGames?.has(`${def.id}:${g.index}`)}
           />
         ))}
       </div>

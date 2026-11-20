@@ -10,7 +10,7 @@ const TrophyFallback = ({ className }: { className: string }) => (
   </div>
 );
 
-function TrophyImage({ className }: { className: string }) {
+export function TrophyImage({ className }: { className: string }) {
   return (
     <FallbackImage
       src={TROPHY_IMAGE_PATH}
