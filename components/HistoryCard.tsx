@@ -10,11 +10,12 @@ import RankLogo from "./RankLogo";
 interface HistoryCardProps {
   tournament: TournamentState;
   isAdmin: boolean;
+  onEdit: () => void;
   onDelete: () => void;
 }
 
 /** Card compatta di un torneo archiviato, espandibile per vedere il tabellone completo. */
-export default function HistoryCard({ tournament, isAdmin, onDelete }: HistoryCardProps) {
+export default function HistoryCard({ tournament, isAdmin, onEdit, onDelete }: HistoryCardProps) {
   const [open, setOpen] = useState(false);
   const bracket = useMemo(() => computeBracket(tournament), [tournament]);
   const rank = getRank(tournament.rank);
@@ -51,14 +52,40 @@ export default function HistoryCard({ tournament, isAdmin, onDelete }: HistoryCa
               </span>
               <span>·</span>
               <span style={{ color: rank.color }} className="font-semibold">{rank.label}</span>
-              {tournament.teammates && tournament.teammates.length > 0 && (
+              {tournament.teammates && tournament.teammates.length > 0 ? (
                 <>
                   <span>·</span>
-                  <span className="text-cyan-300">
-                    Mate: {tournament.teammates.map((m) => `@${m}`).join(", ")}
-                  </span>
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={onEdit}
+                      className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-cyan-300 transition hover:bg-cyan-400/10 hover:underline"
+                      title={`Modifica mate del Torneo #${tournament.number}`}
+                    >
+                      <span>Mate: {tournament.teammates.map((m) => `@${m}`).join(", ")}</span>
+                      <svg viewBox="0 0 24 24" className="h-3 w-3 opacity-75" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3z" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  ) : (
+                    <span className="text-cyan-300">
+                      Mate: {tournament.teammates.map((m) => `@${m}`).join(", ")}
+                    </span>
+                  )}
                 </>
-              )}
+              ) : isAdmin && !tournament.mode.startsWith("1v1") ? (
+                <>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={onEdit}
+                    className="inline-flex items-center gap-1 rounded border border-dashed border-cyan-400/35 bg-cyan-400/5 px-1.5 py-0.5 text-[11px] font-semibold text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-400/15"
+                    title={`Aggiungi mate al Torneo #${tournament.number}`}
+                  >
+                    + Aggiungi mate
+                  </button>
+                </>
+              ) : null}
             </div>
           </div>
         </div>
@@ -91,12 +118,25 @@ export default function HistoryCard({ tournament, isAdmin, onDelete }: HistoryCa
           {open ? "Nascondi tabellone" : "Mostra tabellone"}
         </button>
         {isAdmin && (
-          <button
-            onClick={onDelete}
-            className="text-xs font-semibold text-slate-600 transition hover:text-razzo-loss"
-          >
-            Elimina
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onEdit}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-400 transition hover:text-razzo-cyan"
+            >
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3z" strokeLinejoin="round" />
+              </svg>
+              Modifica mate / info
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="text-xs font-semibold text-slate-600 transition hover:text-razzo-loss"
+            >
+              Elimina
+            </button>
+          </div>
         )}
       </div>
 

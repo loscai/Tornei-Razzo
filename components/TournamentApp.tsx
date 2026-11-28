@@ -27,10 +27,22 @@ export default function TournamentApp() {
   const [matesOpen, setMatesOpen] = useState(false);
   const [obsOpen, setObsOpen] = useState(false);
   const [newTournamentOpen, setNewTournamentOpen] = useState(false);
-  const [editTournamentOpen, setEditTournamentOpen] = useState(false);
+  const [editingTournamentId, setEditingTournamentId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ stage: StageId; game: number } | null>(null);
   const [celebrate, setCelebrate] = useState(false);
   const [mounted, setMounted] = useState(false);
+
+  const editingTournament = useMemo(
+    () => (editingTournamentId ? t.data.tournaments.find((item) => item.id === editingTournamentId) ?? null : null),
+    [editingTournamentId, t.data.tournaments]
+  );
+
+  // Mantiene l'ultimo torneo selezionato durante l'animazione di chiusura del modale
+  const lastEditedTournamentRef = useRef(current);
+  if (editingTournament) {
+    lastEditedTournamentRef.current = editingTournament;
+  }
+  const modalTournament = editingTournament ?? lastEditedTournamentRef.current ?? current;
 
   useEffect(() => {
     setMounted(true);
@@ -50,7 +62,7 @@ export default function TournamentApp() {
     if (!t.isAdmin) {
       setEditing(null);
       setNewTournamentOpen(false);
-      setEditTournamentOpen(false);
+      setEditingTournamentId(null);
       setObsOpen(false);
     }
   }, [t.isAdmin]);
@@ -102,7 +114,7 @@ export default function TournamentApp() {
         onRankChange={t.setRank}
         onOpenMates={() => setMatesOpen(true)}
         onOpenObs={() => setObsOpen(true)}
-        onEditTournament={() => setEditTournamentOpen(true)}
+        onEditTournament={() => setEditingTournamentId(current.id)}
         onAdminClick={() => setLoginOpen(true)}
         onLogout={t.logout}
       />
@@ -135,14 +147,40 @@ export default function TournamentApp() {
                 <span className="rounded-md border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 font-display text-xs font-bold text-cyan-200">
                   {current.mode}
                 </span>
-                {current.teammates && current.teammates.length > 0 && (
-                  <span className="text-xs text-slate-300">
-                    Mate:{" "}
-                    <span className="font-semibold text-cyan-300">
-                      {current.teammates.map((m) => `@${m}`).join(", ")}
+                {current.teammates && current.teammates.length > 0 ? (
+                  t.isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={() => setEditingTournamentId(current.id)}
+                      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-slate-300 transition hover:bg-cyan-400/10"
+                      title="Modifica mate di questo torneo"
+                    >
+                      <span>Mate:</span>
+                      <span className="font-semibold text-cyan-300">
+                        {current.teammates.map((m) => `@${m}`).join(", ")}
+                      </span>
+                      <svg viewBox="0 0 24 24" className="h-3 w-3 text-cyan-300/80" fill="none" stroke="currentColor" strokeWidth={2}>
+                        <path d="M4 20h4L18.5 9.5a2.1 2.1 0 00-3-3L5 17v3z" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-300">
+                      Mate:{" "}
+                      <span className="font-semibold text-cyan-300">
+                        {current.teammates.map((m) => `@${m}`).join(", ")}
+                      </span>
                     </span>
-                  </span>
-                )}
+                  )
+                ) : t.isAdmin && !current.mode.startsWith("1v1") ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditingTournamentId(current.id)}
+                    className="inline-flex items-center gap-1 rounded-md border border-dashed border-cyan-400/35 bg-cyan-400/5 px-2 py-0.5 text-xs font-semibold text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-400/15"
+                    title="Aggiungi il compagno di squadra per questo torneo"
+                  >
+                    + Aggiungi mate
+                  </button>
+                ) : null}
                 {current.createdAt > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-slate-300">
                     <span>🕒</span>
@@ -177,7 +215,7 @@ export default function TournamentApp() {
                     + Nuovo torneo
                   </button>
                   <button
-                    onClick={() => setEditTournamentOpen(true)}
+                    onClick={() => setEditingTournamentId(current.id)}
                     className="rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold tracking-wider text-slate-300 uppercase transition hover:border-cyan-400/50 hover:text-cyan-300"
                   >
                     Modifica modalità / mate
@@ -204,7 +242,12 @@ export default function TournamentApp() {
             )}
 
             {/* Storico: dal più recente al primo */}
-            <TournamentHistory tournaments={t.history} isAdmin={t.isAdmin} onDelete={t.deleteTournament} />
+            <TournamentHistory
+              tournaments={t.history}
+              isAdmin={t.isAdmin}
+              onEdit={(tour) => setEditingTournamentId(tour.id)}
+              onDelete={t.deleteTournament}
+            />
           </>
         )}
       </div>
@@ -240,13 +283,14 @@ export default function TournamentApp() {
       />
 
       <EditTournamentModal
-        open={editTournamentOpen}
-        onClose={() => setEditTournamentOpen(false)}
-        tournament={current}
+        open={editingTournament !== null}
+        onClose={() => setEditingTournamentId(null)}
+        tournament={modalTournament}
+        isPast={modalTournament.id !== current.id || finished}
         allModes={t.allModes}
         allMates={t.allMates}
         onAddCustomMode={t.addCustomMode}
-        onSave={t.updateCurrentTournament}
+        onSave={(patch) => t.updateTournament(modalTournament.id, patch)}
       />
 
       <MatesModal open={matesOpen} onClose={() => setMatesOpen(false)} matesStats={t.matesStats} />

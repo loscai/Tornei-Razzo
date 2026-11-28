@@ -120,14 +120,35 @@ export default function Header({
 
             {/* Mate del torneo attuale */}
             {teammates && teammates.length > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
-                <span className="text-slate-500">Mate:</span>
-                <span className="font-semibold text-cyan-300">{teammates.map((m) => `@${m}`).join(", ")}</span>
-              </span>
+              isAdmin ? (
+                <button
+                  type="button"
+                  onClick={onEditTournament}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300 transition hover:border-cyan-400/50 hover:bg-cyan-500/10"
+                  title="Clicca per modificare i compagni di squadra (mate)"
+                >
+                  <span className="text-slate-400">Mate:</span>
+                  <span className="font-semibold text-cyan-300">{teammates.map((m) => `@${m}`).join(", ")}</span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-slate-300">
+                  <span className="text-slate-500">Mate:</span>
+                  <span className="font-semibold text-cyan-300">{teammates.map((m) => `@${m}`).join(", ")}</span>
+                </span>
+              )
             ) : mode.startsWith("1v1") ? (
               <span className="inline-flex items-center rounded-full border border-white/5 bg-white/[0.03] px-2.5 py-1 text-xs text-slate-500">
                 Solo (1v1)
               </span>
+            ) : isAdmin ? (
+              <button
+                type="button"
+                onClick={onEditTournament}
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-cyan-400/40 bg-cyan-400/5 px-2.5 py-1 text-xs font-semibold text-cyan-300 transition hover:border-cyan-400 hover:bg-cyan-400/15"
+                title="Aggiungi il compagno di squadra per questo torneo"
+              >
+                <span>+ Aggiungi mate</span>
+              </button>
             ) : null}
 
             {/* Tasto Admin per modificare rank, modalità o compagni */}

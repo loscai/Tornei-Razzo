@@ -7,11 +7,12 @@ interface TournamentHistoryProps {
   /** Tornei archiviati, già in ordine cronologico inverso (dal più recente al primo). */
   tournaments: TournamentState[];
   isAdmin: boolean;
+  onEdit: (tournament: TournamentState) => void;
   onDelete: (id: string) => void;
 }
 
 /** Storico dei tornei passati, mostrato sotto al torneo attuale. */
-export default function TournamentHistory({ tournaments, isAdmin, onDelete }: TournamentHistoryProps) {
+export default function TournamentHistory({ tournaments, isAdmin, onEdit, onDelete }: TournamentHistoryProps) {
   if (tournaments.length === 0) return null;
 
   const champions = tournaments.filter((t) => computeBracket(t).champion).length;
@@ -37,6 +38,7 @@ export default function TournamentHistory({ tournaments, isAdmin, onDelete }: To
             key={t.id}
             tournament={t}
             isAdmin={isAdmin}
+            onEdit={() => onEdit(t)}
             onDelete={() => {
               if (window.confirm(`Eliminare definitivamente il Torneo #${t.number} dallo storico?`)) onDelete(t.id);
             }}

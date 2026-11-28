@@ -178,6 +178,33 @@ export function withCurrent(data: AppData, current: TournamentState): AppData {
   return { ...data, tournaments: [current, ...data.tournaments.slice(1)], updatedAt: Date.now() };
 }
 
+export interface TournamentPatch {
+  rank?: RankId;
+  mode?: string;
+  teammates?: string[];
+  createdAt?: number;
+}
+
+/** Aggiorna i metadati (rank, modalità, mate, data/ora) di qualsiasi torneo (in corso o passato) tramite id. */
+export function withUpdatedTournament(data: AppData, id: string, patch: TournamentPatch): AppData {
+  let found = false;
+  const now = Date.now();
+  const tournaments = data.tournaments.map((t) => {
+    if (t.id !== id) return t;
+    found = true;
+    return {
+      ...t,
+      rank: patch.rank ?? t.rank,
+      mode: patch.mode !== undefined && patch.mode.trim().length > 0 ? patch.mode.trim() : t.mode,
+      teammates: patch.teammates ?? t.teammates,
+      createdAt: patch.createdAt && patch.createdAt > 0 ? patch.createdAt : t.createdAt,
+      updatedAt: now,
+    };
+  });
+  if (!found) return data;
+  return { ...data, tournaments, updatedAt: now };
+}
+
 /** Aggiunge una nuova modalità personalizzata (evita duplicati). */
 export function withAddedMode(data: AppData, newMode: string): AppData {
   const clean = newMode.trim();

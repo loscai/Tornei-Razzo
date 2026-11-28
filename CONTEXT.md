@@ -36,36 +36,43 @@ C:\ANTIGRAVITY\Tornei Razzo\
 ├── tsconfig.json                    # Configurazione TypeScript (@/* -> ./*)
 ├── next.config.mjs                  # Configurazione Next.js
 ├── app/
-│   ├── globals.css                  # Tema Tailwind v4, variabili colore, keyframe animazioni
+│   ├── globals.css                  # Tema Tailwind v4, variabili colore, keyframe animazioni e trasparenza OBS (.obs-mode)
 │   ├── layout.tsx                   # Root layout (lingua "it", font Orbitron & Inter, dark theme)
-│   ├── page.tsx                     # Entry point che renderizza <TournamentApp />
+│   ├── page.tsx                     # Entry point che renderizza <TournamentApp /> e <Analytics />
+│   ├── obs/
+│   │   ├── layout.tsx               # Layout dedicato per l'overlay OBS Studio
+│   │   └── page.tsx                 # Pagina /obs (Browser Source trasparente configurabile via query string)
 │   └── api/
 │       ├── auth/route.ts            # POST: verifica password admin
 │       └── state/route.ts           # GET: legge AppData | PUT: salva AppData (protetto da header password)
 ├── lib/
 │   ├── tournament.ts                # Core domain logic, tipi, calcolo bracket, sanitizzazione, statistiche mate
+│   ├── obs.ts                       # Parser e builder configurazione URL per l'overlay OBS (/obs)
 │   ├── store.ts                     # Server-only: lettura/scrittura su Upstash Redis REST o memoria in-process
 │   ├── auth.ts                      # Server-only: verifica timing-safe (SHA-256) della password admin
 │   └── format.ts                    # Formattazione date (it-IT) e conversione per input datetime-local
 ├── hooks/
-│   └── useTournament.ts             # Custom hook React: stato globale, sync API/localStorage, azioni admin
+│   ├── useTournament.ts             # Custom hook React: stato globale, sync API/localStorage, azioni admin
+│   └── useObsTournament.ts          # Hook leggero di polling read-only con diff animazioni per /obs
 ├── components/
 │   ├── TournamentApp.tsx            # Container principale dell'applicazione e gestione modali
-│   ├── Header.tsx                   # Barra stato live, bottone Mate, login/logout Admin, logo Rank, info torneo
+│   ├── Header.tsx                   # Barra stato live, bottone Mate, bottone OBS, login/logout Admin, logo Rank, info torneo
 │   ├── StatusBanner.tsx             # Pillola di stato ("Torneo in corso", "Campioni del torneo!", "Percorso concluso")
 │   ├── Bracket.tsx                  # Layout responsive (verticale mobile, orizzontale desktop) dei 5 stage + connettori
 │   ├── StageCard.tsx                # Card del singolo turno (R1, R2, QF, SF, F) con indicatore serie Bo1/Bo3
 │   ├── MatchSlot.tsx                # Singola partita dentro uno stage (punteggio "Tu - Avv", badge W/L, stato locked/playable)
 │   ├── Trophy.tsx                   # TrophySection (a fondo pagina) e TrophyOverlay (popup celebrativo a tutto schermo)
-│   ├── TournamentHistory.tsx        # Lista dei tornei archiviati con conteggio trofei vinti
-│   ├── HistoryCard.tsx              # Card espandibile in sola lettura di un singolo torneo passato
+│   ├── TournamentHistory.tsx        # Lista dei tornei archiviati con conteggio trofei vinti e azione modifica
+│   ├── HistoryCard.tsx              # Card espandibile di un torneo passato (con modifica mate/info ed eliminazione per Admin)
 │   ├── OutcomeBadge.tsx             # Badge sintetico esito ("🏆 Campioni", "Eliminati · QF", "Non concluso")
 │   ├── RankLogo.tsx                 # Visualizzatore immagine rank con bagliore colorato e fallback testuale
 │   ├── RankSelect.tsx               # Selettore rapido del rank (dropdown per Admin, badge per visitatori)
 │   ├── ScoreModal.tsx               # Modale inserimento/modifica/cancellazione punteggio di una partita
-│   ├── NewTournamentModal.tsx       # Modale creazione nuovo torneo (data/ora, rank, modalità, mate, + nuova modalità)
-│   ├── EditTournamentModal.tsx      # Modale modifica metadati del torneo attivo
+│   ├── NewTournamentModal.tsx       # Modale creazione nuovo torneo (data/ora, rank, modalità, mate opzionali se random)
+│   ├── EditTournamentModal.tsx      # Modale modifica live metadati e mate (sia per il torneo attivo che per tornei passati)
 │   ├── MatesModal.tsx               # Modale statistiche e ricerca compagni di squadra (tornei, vittorie, win rate %)
+│   ├── ObsModal.tsx                 # Modale configurazione e generazione link Browser Source per OBS Studio
+│   ├── ObsOverlay.tsx               # Widget overlay trasparente per OBS (layout bar, bracket, card)
 │   ├── LoginModal.tsx               # Modale inserimento password Admin
 │   └── ui/
 │       ├── Modal.tsx                # Componente modale base con animazioni, backdrop blur e chiusura con ESC
@@ -160,7 +167,12 @@ I componenti UI non calcolano manualmente chi ha vinto: invocano `computeBracket
 Il custom hook `useTournament()` centralizza tutta la logica applicativa client-side:
 - **Caricamento iniziale**: Chiama `GET /api/state`. Se `persistent === false`, confronta `updatedAt` del server con il `localStorage` e usa il più recente.
 - **Live Polling**: Se l'utente è un visitatore (`!password`) e il server è `persistent`, esegue un polling di `GET /api/state` ogni `20_000` ms (20 secondi).
-- **Mutazioni (solo Admin)**: Tutte le funzioni di modifica (`setRank`, `updateCurrentTournament`, `addCustomMode`, `setScore`, `reset`, `newTournament`, `deleteTournament`) aggiornano lo stato React ottimisticamente, salvano una copia su `localStorage` e inviano `PUT /api/state`.
+- **Mutazioni (solo Admin)**: Tutte le funzioni di modifica (`setRank`, `updateTournament`, `updateCurrentTournament`, `addCustomMode`, `setScore`, `reset`, `newTournament`, `deleteTournament`) aggiornano lo stato React ottimisticamente, salvano una copia su `localStorage` e inviano `PUT /api/state`.
+- **Modifica Tornei in Corso e Passati (`withUpdatedTournament` / `EditTournamentModal`)**:
+  - L'admin può preparare un torneo prima dell'avvio lasciando vuoti i compagni (es. quando gioca con mate random) e aggiungerli o modificarli in qualsiasi momento sia sul torneo in corso, sia a torneo appena concluso, sia sui tornei archiviati nello **Storico tornei**.
+  - `EditTournamentModal` monta un form sincronizzato tramite `key` con i valori salvati del torneo selezionato (preservando il timestamp `createdAt` originale se la data/ora non viene toccata e includendo automaticamente eventuale testo digitato nel campo mate anche senza premere Invio prima di salvare).
+- **Overlay OBS Studio (`/obs`)**:
+  - Configurabile dall'admin tramite `ObsModal` con supporto per 3 layout (`bar`, `bracket`, `card`), 7 posizioni (`align`), scala (`0.5x` - `2.0x`), intervallo di polling (`2s` - `60s`), visibilità mate e celebrazione trofeo.
 
 ---
 
@@ -186,6 +198,26 @@ Se devi progettare o scrivere codice per estendere questo progetto, rispetta que
 2. **Retrocompatibilità Dati**: Quando aggiungi campi a `TournamentState` o `Score`, rendili opzionali o fornisci sempre un fallback in `sanitizeState()` così i tornei storici già presenti in database continuano a funzionare senza errori.
 3. **Zero Dipendenze Inutili**: Il progetto è volutamente leggero (nessuna libreria di state management esterna, nessuna libreria UI pesante, nessun client Redis esterno). Mantieni questo approccio usando React hooks, Tailwind CSS v4 e API Web standard.
 4. **Localizzazione**: L'interfaccia utente, i messaggi di errore e i commenti principali nel codice sono in **italiano**.
-5. **Note Tecniche Rilevate**:
-   - In `app/page.tsx`, il componente `<Analytics />` si trova attualmente dopo il `return <TournamentApp />;` (riga irraggiungibile): se si modifica `app/page.tsx`, è consigliabile avvolgere `<TournamentApp />` e `<Analytics />` in un Fragment `<>...</>`.
+5. **Note Tecniche**:
    - Tutti i componenti interattivi usano la direttiva `"use client"` in cima al file. `lib/store.ts` e `lib/auth.ts` usano `import "server-only"`.
+   - I modali con form (`EditTournamentModal`, `NewTournamentModal`, `ScoreModal`) usano un componente form interno con `key` legata al target e al contatore di apertura, così ad ogni apertura mostrano istantaneamente i dati correnti salvati senza mai trattenere stato stantio dal mount iniziale.
+
+---
+
+## 9. Registro Progressi e Funzionalità Implementate
+
+- **Base Torneo & Storico**:
+  - Tabellone a 5 turni (`R1`, `R2`, `QF` in Bo1; `SF`, `F` in Bo3) con sblocco progressivo a cascata e preservazione dei punteggi grezzi.
+  - Autenticazione Admin timing-safe (`POST /api/auth`) e persistenza duale Upstash Redis REST / `localStorage`.
+  - Archivio storico tornei (`TournamentHistory`, `HistoryCard`) con calcolo trofei e celebrazione vittoria (`TrophyOverlay`).
+- **Modalità, Data/Ora e Statistiche Compagni (Mate)**:
+  - Supporto modalità predefinite e personalizzate (`customModes`), data/ora personalizzabile (`createdAt`) e gestione compagni di squadra (`teammates`).
+  - Pannello statistiche compagni (`MatesModal` / `getMatesStats`) con ricerca per nome/modalità/rank, conteggio tornei, vittorie e win rate %.
+- **Integrazione Overlay OBS Studio (`/obs`)**:
+  - Pagina `/obs` a sfondo trasparente (`.obs-mode`) per Browser Source di OBS Studio con 3 layout (`bar`, `bracket`, `card`), 7 allineamenti, zoom (`scale`), polling configurabile (`useObsTournament`) e animazioni sui cambi di punteggio/stage.
+  - Configuratore interattivo `ObsModal` in modalità Admin con copia rapida dell'URL e anteprima live.
+- **Modifica Live Tornei Avviati e Modifica Mate su Tornei in Corso / Finiti / Passati**:
+  - Risolto il problema di stato stantio nei modali di modifica/creazione: `EditTournamentModal` monta `EditTournamentForm` con `key` sincronizzata su `tournament.id`, `tournament.updatedAt` e contatore di apertura, mostrando sempre i dati realmente inseriti del torneo e preservando il timestamp `createdAt` originale quando la data/ora non viene modificata.
+  - Migliorata l'ergonomia di inserimento mate: eventuale testo digitato nell'input mate viene salvato automaticamente anche premendo direttamente *Salva Modifiche* (senza dover premere prima `Invio` o `+ Aggiungi`), e cliccando su un chip `@nome` esistente lo si riporta nell'input per correggerlo rapidamente.
+  - Introdotti `withUpdatedTournament(data, id, patch)` in `lib/tournament.ts` e `updateTournament(id, patch)` in `hooks/useTournament.ts` per modificare qualsiasi torneo (sia quello attivo in corso o appena concluso, sia quelli archiviati nello storico).
+  - Aggiunti pulsanti rapidi `+ Aggiungi mate` (quando un torneo 2v2/3v3 viene preparato prima dell'avvio senza conoscere ancora il mate random), badge `Mate: @...` cliccabili per modifica immediata e pulsante `Modifica mate / info` su ogni `HistoryCard` dello storico.

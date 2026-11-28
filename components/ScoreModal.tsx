@@ -33,7 +33,7 @@ export default function ScoreModal({ target, onClose, onSave, onClear }: ScoreMo
     >
       {shown && (
         <ScoreForm
-          key={`${shown.stageLabel}-${shown.gameLabel}`}
+          key={`${shown.stageLabel}-${shown.gameLabel}-${shown.initial?.me ?? "e"}-${shown.initial?.opp ?? "e"}`}
           initial={shown.initial}
           onSave={onSave}
           onClear={onClear}

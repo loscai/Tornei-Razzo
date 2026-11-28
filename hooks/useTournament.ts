@@ -13,11 +13,13 @@ import {
   withNewTournament,
   withoutTournament,
   withScore,
+  withUpdatedTournament,
   type AppData,
   type NewTournamentParams,
   type RankId,
   type Score,
   type StageId,
+  type TournamentPatch,
 } from "@/lib/tournament";
 
 const LOCAL_KEY = "tornei-lega-del-razzo:state";
@@ -159,20 +161,20 @@ export function useTournament() {
     [commit]
   );
 
+  const updateTournament = useCallback(
+    (id: string, patch: TournamentPatch) => {
+      const d = dataRef.current;
+      commit(withUpdatedTournament(d, id, patch));
+    },
+    [commit]
+  );
+
   const updateCurrentTournament = useCallback(
-    (patch: { rank?: RankId; mode?: string; teammates?: string[]; createdAt?: number }) => {
+    (patch: TournamentPatch) => {
       const d = dataRef.current;
       const cur = d.tournaments[0];
-      commit(
-        withCurrent(d, {
-          ...cur,
-          rank: patch.rank ?? cur.rank,
-          mode: patch.mode ?? cur.mode,
-          teammates: patch.teammates ?? cur.teammates,
-          createdAt: patch.createdAt && patch.createdAt > 0 ? patch.createdAt : cur.createdAt,
-          updatedAt: Date.now(),
-        })
-      );
+      if (!cur) return;
+      commit(withUpdatedTournament(d, cur.id, patch));
     },
     [commit]
   );
@@ -229,6 +231,7 @@ export function useTournament() {
     login,
     logout,
     setRank,
+    updateTournament,
     updateCurrentTournament,
     addCustomMode,
     setScore,
