@@ -48,7 +48,7 @@ export const OBS_LAYOUT_OPTIONS: ReadonlyArray<{
     value: "bracket",
     label: "Tabellone completo",
     description: "Mostra tutti i 5 stage in orizzontale, ideale tra una partita e l'altra.",
-    recommendedSize: "1920 × 1080 px",
+    recommendedSize: "1920 × 1080 px (oppure 1280 × 720 px)",
   },
   {
     value: "card",

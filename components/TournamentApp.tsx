@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTournament } from "@/hooks/useTournament";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { STAGES, computeBracket, hasResults, type StageId } from "@/lib/tournament";
+import { STAGES, computeBracket, hasResults, type StageId, type TournamentState } from "@/lib/tournament";
 import Bracket from "./Bracket";
 import EditTournamentModal from "./EditTournamentModal";
 import Header from "./Header";
@@ -38,7 +38,7 @@ export default function TournamentApp() {
   );
 
   // Mantiene l'ultimo torneo selezionato durante l'animazione di chiusura del modale
-  const lastEditedTournamentRef = useRef(current);
+  const lastEditedTournamentRef = useRef<TournamentState | null>(null);
   if (editingTournament) {
     lastEditedTournamentRef.current = editingTournament;
   }

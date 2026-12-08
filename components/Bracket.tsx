@@ -47,13 +47,13 @@ function Connector({ from, horizontal = false }: { from: StageStatus; horizontal
   return (
     <div
       className={`relative flex shrink-0 items-center justify-center ${
-        horizontal ? "px-1 py-0" : "py-1 lg:px-1 lg:py-0"
+        horizontal ? "px-0.5 py-0" : "py-1 lg:px-1 lg:py-0"
       }`}
       aria-hidden
     >
       <div
         className={`rounded-full transition-all duration-700 ${
-          horizontal ? "h-0.5 w-6" : "h-6 w-0.5 lg:h-0.5 lg:w-6"
+          horizontal ? "h-0.5 w-4" : "h-6 w-0.5 lg:h-0.5 lg:w-6"
         } ${
           won
             ? `${

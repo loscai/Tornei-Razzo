@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useObsTournament, type ObsChanges } from "@/hooks/useObsTournament";
 import {
   ALIGN_FLEX_CLASSES,
-  ALIGN_TRANSFORM_ORIGIN,
   parseObsConfig,
+  type ObsAlign,
   type ObsConfig,
 } from "@/lib/obs";
 import {
@@ -81,18 +81,12 @@ export default function ObsOverlay() {
   }
 
   return (
-    <div
-      className={`pointer-events-none fixed inset-0 flex overflow-hidden p-6 select-none ${
-        ALIGN_FLEX_CLASSES[config.align]
-      }`}
-    >
-      <div
-        key={changes.tournamentChanged ? tournament.id : "obs-widget"}
-        style={{
-          transform: config.scale !== 1 ? `scale(${config.scale})` : undefined,
-          transformOrigin: ALIGN_TRANSFORM_ORIGIN[config.align],
-        }}
-        className={`max-w-full ${changes.tournamentChanged ? "animate-pop-in" : "animate-fade-in"}`}
+    <>
+      <ObsFitFrame
+        align={config.align}
+        scale={config.scale}
+        animKey={changes.tournamentChanged ? tournament.id : "obs-widget"}
+        animClass={changes.tournamentChanged ? "animate-pop-in" : "animate-fade-in"}
       >
         {config.layout === "bar" && (
           <ObsBarLayout
@@ -118,7 +112,7 @@ export default function ObsOverlay() {
             changes={changes}
           />
         )}
-      </div>
+      </ObsFitFrame>
 
       {/* Celebrazione non bloccante a scomparsa automatica alla vittoria della Finale */}
       {celebrating && (
@@ -126,8 +120,148 @@ export default function ObsOverlay() {
           tournamentNumber={tournament.number}
           mode={tournament.mode}
           closing={closingCelebration}
+          scale={config.scale}
         />
       )}
+    </>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Contenitore auto-fit per OBS Browser Source                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Adatta automaticamente il widget allo spazio disponibile nella Browser Source OBS:
+ * misura le dimensioni reali senza vincoli di larghezza e, se il layout con lo scale
+ * scelto supera larghezza o altezza del viewport (es. quando compare il badge/banner
+ * di vittoria), riduce lo scale proporzionalmente per non tagliare mai nulla.
+ */
+function ObsFitFrame({
+  align,
+  scale,
+  className = "",
+  animKey,
+  animClass,
+  ariaLive,
+  children,
+}: {
+  align: ObsAlign;
+  scale: number;
+  className?: string;
+  animKey?: string;
+  animClass?: string;
+  ariaLive?: "polite" | "assertive" | "off";
+  children: ReactNode;
+}) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [metrics, setMetrics] = useState<{
+    availW: number;
+    availH: number;
+    naturalW: number;
+    naturalH: number;
+  } | null>(null);
+
+  const measure = useCallback(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content) return;
+
+    const cs = window.getComputedStyle(viewport);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+
+    const availW = Math.max(0, viewport.clientWidth - padX);
+    const availH = Math.max(0, viewport.clientHeight - padY);
+    const naturalW = content.offsetWidth;
+    const naturalH = content.offsetHeight;
+
+    if (availW <= 0 || availH <= 0 || naturalW <= 0 || naturalH <= 0) return;
+
+    setMetrics((prev) => {
+      if (
+        prev &&
+        Math.abs(prev.availW - availW) < 0.5 &&
+        Math.abs(prev.availH - availH) < 0.5 &&
+        Math.abs(prev.naturalW - naturalW) < 0.5 &&
+        Math.abs(prev.naturalH - naturalH) < 0.5
+      ) {
+        return prev;
+      }
+      return { availW, availH, naturalW, naturalH };
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    measure();
+
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && viewport && content) {
+      ro = new ResizeObserver(measure);
+      ro.observe(viewport);
+      ro.observe(content);
+    }
+
+    window.addEventListener("resize", measure);
+
+    let cancelled = false;
+    if (typeof document !== "undefined" && "fonts" in document && document.fonts?.ready) {
+      void document.fonts.ready.then(() => {
+        if (!cancelled) measure();
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      ro?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [measure]);
+
+  let effectiveScale = scale;
+  if (metrics) {
+    const fitW = metrics.availW / metrics.naturalW;
+    const fitH = metrics.availH / metrics.naturalH;
+    const clamped = Math.floor(Math.min(scale, fitW, fitH) * 10000) / 10000;
+    if (Number.isFinite(clamped) && clamped > 0) {
+      effectiveScale = clamped;
+    }
+  }
+
+  return (
+    <div
+      ref={viewportRef}
+      aria-live={ariaLive}
+      className={`pointer-events-none fixed inset-0 flex overflow-hidden p-3.5 select-none ${ALIGN_FLEX_CLASSES[align]} ${className}`}
+    >
+      <div
+        style={{
+          width: metrics ? `${metrics.naturalW * effectiveScale}px` : undefined,
+          height: metrics ? `${metrics.naturalH * effectiveScale}px` : undefined,
+          flexShrink: 0,
+          position: "relative",
+          visibility: metrics ? "visible" : "hidden",
+        }}
+      >
+        <div
+          ref={contentRef}
+          style={{
+            position: metrics ? "absolute" : "relative",
+            top: 0,
+            left: 0,
+            width: "max-content",
+            transform: effectiveScale !== 1 ? `scale(${effectiveScale})` : undefined,
+            transformOrigin: "top left",
+          }}
+        >
+          <div key={animKey} className={animClass}>
+            {children}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -161,7 +295,7 @@ function ObsBarLayout({
 
   return (
     <div
-      className={`relative flex items-center gap-3.5 overflow-hidden rounded-2xl border bg-razzo-panel/92 px-4 py-2.5 backdrop-blur-md ${frameStyle}`}
+      className={`relative flex w-max items-center gap-2.5 overflow-hidden rounded-2xl border bg-razzo-panel/92 px-3 py-2 backdrop-blur-md ${frameStyle}`}
     >
       {/* Linea neon superiore */}
       <div
@@ -175,23 +309,23 @@ function ObsBarLayout({
       />
 
       {/* Identità torneo: RankLogo, #N, modalità e mate */}
-      <div className="flex shrink-0 items-center gap-3">
-        <RankLogo rank={tournament.rank} className="h-10 w-10" />
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-xs font-black tracking-wider text-white uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+      <div className="flex shrink-0 items-center gap-2.5">
+        <RankLogo rank={tournament.rank} className="h-9 w-9" />
+        <div className="min-w-0 max-w-[215px]">
+          <div className="flex items-center gap-1.5">
+            <span className="whitespace-nowrap font-display text-[11px] font-black tracking-wider text-white uppercase drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               Torneo #{tournament.number}
             </span>
-            <span className="rounded border border-cyan-400/35 bg-cyan-400/15 px-1.5 py-0.5 font-display text-[10px] font-bold tracking-wide text-cyan-200">
+            <span className="max-w-[115px] truncate rounded border border-cyan-400/35 bg-cyan-400/15 px-1.5 py-0.5 font-display text-[10px] font-bold tracking-wide text-cyan-200">
               {tournament.mode}
             </span>
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight">
-            <span className="font-semibold" style={{ color: rank.color }}>
+          <div className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight">
+            <span className="shrink-0 whitespace-nowrap font-semibold" style={{ color: rank.color }}>
               {rank.label}
             </span>
             {showMates && (
-              <span className="max-w-[200px] truncate text-slate-300">
+              <span className="min-w-0 truncate text-slate-300">
                 · <span className="font-semibold text-cyan-300">{tournament.teammates.map((m) => `@${m}`).join(", ")}</span>
               </span>
             )}
@@ -199,10 +333,10 @@ function ObsBarLayout({
         </div>
       </div>
 
-      <div className="h-8 w-px shrink-0 bg-white/15" />
+      <div className="h-7 w-px shrink-0 bg-white/15" />
 
       {/* 5 stage compatti */}
-      <div className="flex items-center">
+      <div className="flex shrink-0 items-center">
         {bracket.stages.map((stage, i) => (
           <Fragment key={stage.def.id}>
             {i > 0 && <BarConnector from={bracket.stages[i - 1].status} />}
@@ -218,14 +352,14 @@ function ObsBarLayout({
       {/* Badge esito finale */}
       {(bracket.champion || bracket.eliminatedAt) && (
         <>
-          <div className="h-8 w-px shrink-0 bg-white/15" />
+          <div className="h-7 w-px shrink-0 bg-white/15" />
           {bracket.champion ? (
-            <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-400/60 bg-amber-400/15 px-3 py-1.5 font-display text-xs font-black tracking-wider text-amber-300 uppercase shadow-[0_0_16px_rgba(251,191,36,0.22)]">
+            <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-400/60 bg-amber-400/15 px-2.5 py-1.5 font-display text-[11px] font-black tracking-wider text-amber-300 uppercase shadow-[0_0_16px_rgba(251,191,36,0.22)]">
               {config.trophy && <span aria-hidden>🏆</span>}
               <span>Campioni</span>
             </div>
           ) : (
-            <div className="flex shrink-0 items-center gap-1.5 rounded-xl border border-razzo-loss/50 bg-razzo-loss/15 px-3 py-1.5 font-display text-xs font-bold tracking-wider text-razzo-loss uppercase">
+            <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-razzo-loss/50 bg-razzo-loss/15 px-2.5 py-1.5 font-display text-[11px] font-bold tracking-wider text-razzo-loss uppercase">
               <span>Eliminati</span>
               <span className="text-rose-200/80">· {bracket.eliminatedAt!.short}</span>
             </div>
@@ -239,7 +373,7 @@ function ObsBarLayout({
 function BarConnector({ from }: { from: StageStatus }) {
   return (
     <div
-      className={`h-0.5 w-2.5 shrink-0 transition-colors duration-500 ${
+      className={`h-0.5 w-2 shrink-0 transition-colors duration-500 ${
         from === "won" ? "bg-razzo-win/80" : from === "lost" ? "bg-razzo-loss/50" : "bg-white/15"
       }`}
       aria-hidden
@@ -274,14 +408,14 @@ function BarStagePill({
 
   return (
     <div
-      className={`flex shrink-0 flex-col justify-center rounded-xl border px-2.5 py-1.5 transition-all duration-300 ${
-        isBo3 ? "min-w-[92px]" : "min-w-[60px]"
+      className={`flex shrink-0 flex-col justify-center rounded-xl border px-2 py-1 transition-all duration-300 ${
+        isBo3 ? "min-w-[82px]" : "min-w-[54px]"
       } ${pillCls[status]} ${justUnlocked ? "animate-unlock" : ""} ${
         justUpdated ? "ring-1 ring-white/40" : ""
       }`}
     >
       {/* Riga superiore: sigla stage + stato / serie Bo3 */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-1.5">
         <span
           className={`font-display text-[10px] font-bold tracking-widest uppercase ${
             status === "active"
@@ -346,7 +480,7 @@ function BarStagePill({
             </span>
           )
         ) : (
-          <div className="flex items-center gap-1.5 text-[10px] font-bold tabular-nums">
+          <div className="flex items-center gap-1 whitespace-nowrap text-[10px] font-bold tabular-nums">
             {games
               .filter((g) => g.status !== "skipped")
               .map((g) =>
@@ -404,10 +538,10 @@ function ObsBracketLayout({
 
   return (
     <div
-      className={`w-[min(1152px,calc(100vw-3rem))] rounded-3xl border bg-razzo-bg/90 p-5 backdrop-blur-md ${borderTone}`}
+      className={`w-[1220px] rounded-3xl border bg-razzo-bg/90 p-4 backdrop-blur-md ${borderTone}`}
     >
       {/* Header riepilogativo del tabellone */}
-      <div className="mb-4 flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="mb-3 flex items-center justify-between gap-4 border-b border-white/10 pb-3">
         <div className="flex min-w-0 items-center gap-3.5">
           <RankLogo rank={tournament.rank} className="h-12 w-12" />
           <div className="min-w-0">
@@ -479,11 +613,11 @@ function ObsBracketLayout({
 
       {/* Banner compatto trofeo integrato a fine tabellone */}
       {bracket.champion && config.trophy && (
-        <div className="mt-4 flex animate-pop-in items-center justify-center gap-3 rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-400/10 via-amber-400/20 to-amber-400/10 px-4 py-2.5">
-          <div className="h-9 w-9 shrink-0 animate-float">
+        <div className="mt-3.5 flex animate-pop-in items-center justify-center gap-3 rounded-2xl border border-amber-400/35 bg-gradient-to-r from-amber-400/10 via-amber-400/20 to-amber-400/10 px-4 py-2">
+          <div className="h-8 w-8 shrink-0 animate-float">
             <TrophyImage className="h-full w-full" />
           </div>
-          <span className="font-display text-sm font-black tracking-[0.25em] uppercase">
+          <span className="font-display text-sm font-black tracking-[0.22em] uppercase">
             <span className="text-shine">Campioni del Torneo #{tournament.number}!</span>
           </span>
         </div>
@@ -562,7 +696,7 @@ function ObsCardLayout({
 
   return (
     <div
-      className={`relative w-[320px] overflow-hidden rounded-2xl border bg-razzo-panel/94 p-4 backdrop-blur-md ${frameStyle}`}
+      className={`relative w-[320px] overflow-hidden rounded-2xl border bg-razzo-panel/94 p-3.5 backdrop-blur-md ${frameStyle}`}
     >
       <div
         className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] ${
@@ -575,8 +709,8 @@ function ObsCardLayout({
       />
 
       {/* Intestazione: Rank + Modalità + Mate */}
-      <div className="flex items-center gap-3">
-        <RankLogo rank={tournament.rank} className="h-11 w-11" />
+      <div className="flex items-center gap-2.5">
+        <RankLogo rank={tournament.rank} className="h-10 w-10" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <span className="font-display text-xs font-black tracking-wider text-white uppercase">
@@ -586,7 +720,7 @@ function ObsCardLayout({
               {rank.label}
             </span>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
             <span className="rounded border border-cyan-400/35 bg-cyan-400/15 px-1.5 py-0.5 font-display text-[10px] font-bold text-cyan-200">
               {tournament.mode}
             </span>
@@ -601,7 +735,7 @@ function ObsCardLayout({
 
       {/* Box stage corrente / finale */}
       <div
-        className={`mt-3 rounded-xl border border-white/10 bg-black/45 p-3 ${
+        className={`mt-2.5 rounded-xl border border-white/10 bg-black/45 p-2.5 ${
           isFocusUnlocked ? "animate-unlock" : ""
         }`}
       >
@@ -623,7 +757,7 @@ function ObsCardLayout({
 
         <div
           key={`${focusStage.def.id}-${scoreKey}`}
-          className={`mt-2.5 ${isFocusUpdated ? "animate-pop-in" : ""}`}
+          className={`mt-2 ${isFocusUpdated ? "animate-pop-in" : ""}`}
         >
           {!isBo3 ? (
             singleGameScore ? (
@@ -660,7 +794,7 @@ function ObsCardLayout({
               </div>
             )
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center justify-center gap-3">
                 <span className="text-xs font-semibold text-slate-300">Serie</span>
                 <span className="font-display text-2xl font-black tabular-nums">
@@ -699,7 +833,7 @@ function ObsCardLayout({
       </div>
 
       {/* Indicatore di avanzamento a 5 tacche */}
-      <div className="mt-3 grid grid-cols-5 gap-1.5">
+      <div className="mt-2.5 grid grid-cols-5 gap-1.5">
         {bracket.stages.map((s) => {
           const barCls =
             s.status === "won"
@@ -741,25 +875,24 @@ function ObsTrophyBurst({
   tournamentNumber,
   mode,
   closing,
+  scale,
 }: {
   tournamentNumber: number;
   mode: string;
   closing: boolean;
+  scale: number;
 }) {
   return (
-    <div
-      className={`pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-6 ${
-        closing ? "animate-fade-out" : "animate-fade-in"
-      }`}
-      aria-live="polite"
+    <ObsFitFrame
+      align="center"
+      scale={scale}
+      className={`z-50 ${closing ? "animate-fade-out" : "animate-fade-in"}`}
+      animClass={closing ? "animate-pop-out" : "animate-pop-in"}
+      ariaLive="polite"
     >
-      <div
-        className={`relative flex flex-col items-center rounded-3xl border border-amber-400/50 bg-razzo-panel/92 px-8 py-6 text-center backdrop-blur-md shadow-[0_0_70px_rgba(251,191,36,0.3)] ${
-          closing ? "animate-pop-out" : "animate-pop-in"
-        }`}
-      >
+      <div className="relative flex flex-col items-center overflow-hidden rounded-3xl border border-amber-400/50 bg-razzo-panel/92 px-8 py-6 text-center backdrop-blur-md shadow-[0_0_70px_rgba(251,191,36,0.3)]">
         <div className="pointer-events-none absolute -top-12 h-36 w-36 rounded-full bg-amber-400/25 blur-3xl" />
-        <div className="relative h-28 w-28 animate-trophy">
+        <div className="relative h-24 w-24 animate-trophy">
           <div className="h-full w-full animate-float">
             <TrophyImage className="h-full w-full" />
           </div>
@@ -774,6 +907,6 @@ function ObsTrophyBurst({
           Torneo #{tournamentNumber} · {mode}
         </p>
       </div>
-    </div>
+    </ObsFitFrame>
   );
 }
